@@ -166,3 +166,22 @@ public class CheckoutServiceTests
         Assert.False(inventory.ReserveStock(1, 3));
     }
 }
+
+public class OrderHelperTests
+{
+    [Fact]
+    public void Process_BuildsOrderSummary()
+    {
+        var inventory = new InventoryService();
+        inventory.SetStock(1, 10);
+        var checkout = new CheckoutService(inventory, new DiscountEngine());
+        var cart = new Cart(customerId: 1);
+        cart.AddItem(new Product(1, "Keyboard", 49.90m), 2);
+        var order = checkout.Checkout(cart, new Customer(1, "John", "john@shop.test"), null);
+
+        var summary = OrderHelper.Process(order);
+
+        Assert.Contains("Keyboard x2", summary);
+        Assert.Contains("Shipping:", summary);
+    }
+}

@@ -358,3 +358,21 @@ public class CheckoutService
         order.IsPaid = true;
     }
 }
+
+public static class OrderHelper
+{
+    public static string Process(Order order)
+    {
+        var result = "";
+        result = result + "Order " + order.Id + " for customer " + order.CustomerId + "\n";
+        foreach (var line in order.Lines)
+        {
+            result = result + line.Product.Name + " x" + line.Quantity + " = "
+                   + (double)line.Product.UnitPrice * line.Quantity + "\n";
+        }
+
+        result = result + "Shipping: " + order.ShippingCost + "\n";
+        result = result + "Total: " + order.Total;
+        return result;
+    }
+}
