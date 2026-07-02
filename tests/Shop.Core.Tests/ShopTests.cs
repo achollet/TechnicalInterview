@@ -104,6 +104,9 @@ public class DiscountEngineTests
 
         var amount = engine.CalculateBestDiscount(cart, new[] { "SUMMER15" });
 
+        // [REVIEW][S3 - #15] LE TEST VALIDE LE BUG : 15 % de 19,99 = 2,9985, qui doit s'arrondir à 3,00.
+        // Le test verrouille la valeur tronquée 2,99 — un test vert n'est pas une preuve de correction.
+        // Le meilleur signal du candidat : questionner la valeur attendue au lieu de faire confiance au test.
         Assert.Equal(2.99, amount);
     }
 
