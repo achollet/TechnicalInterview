@@ -126,3 +126,43 @@ public class DiscountEngineTests
         Assert.Null(engine.ValidateCode("NOPE"));
     }
 }
+
+public class CheckoutServiceTests
+{
+    [Fact]
+    public void Checkout_WithStock_CreatesOrderWithShipping()
+    {
+        var inventory = new InventoryService();
+        inventory.SetStock(1, 10);
+        var checkout = new CheckoutService(inventory, new DiscountEngine());
+        var customer = new Customer(1, "John", "john@shop.test");
+        var cart = new Cart(customerId: 1);
+        cart.AddItem(new Product(1, "Keyboard", 49.90m), 1);
+
+        var order = checkout.Checkout(cart, customer, null);
+
+        Assert.Equal(49.90, order.Total);
+        Assert.Equal(5.9, order.ShippingCost);
+        Assert.False(order.IsPaid);
+    }
+
+    [Fact]
+    public void Pay_SetsOrderAsPaid()
+    {
+        var order = new Order { Total = 50 };
+
+        new CheckoutService(new InventoryService(), new DiscountEngine()).Pay(order);
+
+        Assert.True(order.IsPaid);
+    }
+
+    [Fact]
+    public void ReserveStock_EnoughStock_ReturnsTrue()
+    {
+        var inventory = new InventoryService();
+        inventory.SetStock(1, 5);
+
+        Assert.True(inventory.ReserveStock(1, 3));
+        Assert.False(inventory.ReserveStock(1, 3));
+    }
+}

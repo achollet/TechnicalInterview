@@ -83,6 +83,15 @@ public class Cart
     {
         _items.RemoveAll(i => i.Product.Id == productId);
     }
+
+    public void UpdateQuantity(int productId, int quantity)
+    {
+        var item = _items.FirstOrDefault(i => i.Product.Id == productId);
+        if (item != null)
+        {
+            item.Quantity = quantity;
+        }
+    }
 }
 
 public class CartService
@@ -103,6 +112,7 @@ public class CartService
 public class InventoryService
 {
     private readonly ConcurrentDictionary<int, int> _stockByProductId = new();
+    private readonly Dictionary<int, int> _reservedByProductId = new();
 
     public void SetStock(int productId, int quantity)
     {
@@ -131,6 +141,28 @@ public class InventoryService
             if (_stockByProductId.TryUpdate(productId, current - quantity, current))
                 return true;
         }
+    }
+
+    public bool ReserveStock(int productId, int quantity)
+    {
+        var stock = GetStockAsync(productId).Result;
+        _reservedByProductId.TryGetValue(productId, out var reserved);
+
+        if (stock - reserved >= quantity)
+        {
+            if (_reservedByProductId.ContainsKey(productId))
+            {
+                _reservedByProductId[productId] = _reservedByProductId[productId] + quantity;
+            }
+            else
+            {
+                _reservedByProductId.Add(productId, quantity);
+            }
+
+            return true;
+        }
+
+        return false;
     }
 }
 
@@ -233,5 +265,96 @@ public class DiscountEngine
         }
 
         return Math.Truncate(best * 100) / 100;
+    }
+}
+
+public class Order
+{
+    public Guid Id { get; } = Guid.NewGuid();
+    public int CustomerId { get; set; }
+    public string CustomerEmail { get; set; } = "";
+    public List<CartItem> Lines { get; } = new();
+    public double Total { get; set; }
+    public double ShippingCost { get; set; }
+    public bool IsPaid { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+
+    public void ApplyDiscount(double amount)
+    {
+        Total = Total - amount;
+    }
+}
+
+public class CheckoutService
+{
+    private readonly InventoryService _inventory;
+    private readonly DiscountEngine _discounts;
+
+    public CheckoutService(InventoryService inventory, DiscountEngine discounts)
+    {
+        _inventory = inventory;
+        _discounts = discounts;
+    }
+
+    public Order Checkout(Cart cart, Customer customer, string? discountCode)
+    {
+        var email = customer.Email.ToUpper();
+
+        foreach (var item in cart.Items)
+        {
+            var stock = _inventory.GetStockAsync(item.Product.Id).Result;
+            if (stock < item.Quantity)
+            {
+                throw new Exception("Not enough stock for " + item.Product.Name);
+            }
+
+            _inventory.ReserveStock(item.Product.Id, item.Quantity);
+        }
+
+        double tmp = 0;
+        foreach (var item in cart.Items)
+        {
+            tmp = tmp + (double)item.Product.UnitPrice * item.Quantity;
+        }
+
+        var order = new Order
+        {
+            CustomerId = cart.CustomerId,
+            CustomerEmail = email,
+            Total = tmp
+        };
+        order.Lines.AddRange(cart.Items);
+
+        if (discountCode != null)
+        {
+            var discount = _discounts.ValidateCode(discountCode);
+            if (discount != null)
+            {
+                var amount = _discounts.CalculateBestDiscount(cart, new[] { discountCode });
+                order.ApplyDiscount(amount);
+            }
+        }
+
+        if (tmp > 100)
+        {
+            order.ShippingCost = 0;
+        }
+        else
+        {
+            order.ShippingCost = 5.9;
+        }
+
+        if (cart.Items.Count == 0)
+        {
+            throw new Exception("Cart is empty");
+        }
+
+        return order;
+    }
+
+    public void Pay(Order order)
+    {
+        order.Total = order.Total + order.ShippingCost;
+        order.IsPaid = true;
     }
 }
