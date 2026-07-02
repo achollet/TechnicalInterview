@@ -133,3 +133,105 @@ public class InventoryService
         }
     }
 }
+
+public enum DiscountType
+{
+    Percentage,
+    FixedAmount
+}
+
+public class Discount
+{
+    public string Code { get; set; } = "";
+    public DiscountType Type { get; set; }
+    public double Value { get; set; }
+    public double MinimumTotal { get; set; }
+    public DateTime ExpiresAt { get; set; }
+}
+
+public class DiscountEngine
+{
+    public List<Discount> ActiveDiscounts { get; } = new();
+
+    public void RegisterDiscount(Discount discount)
+    {
+        ActiveDiscounts.Add(discount);
+    }
+
+    public Discount? ValidateCode(string code)
+    {
+        try
+        {
+            Discount? found = null;
+            for (var i = 0; i < ActiveDiscounts.Count; i++)
+            {
+                if (ActiveDiscounts[i].Code.ToUpper() == code.ToUpper())
+                {
+                    if (ActiveDiscounts[i].ExpiresAt > DateTime.Now)
+                    {
+                        found = ActiveDiscounts[i];
+                    }
+                }
+            }
+
+            if (found == null)
+            {
+                throw new Exception("Invalid discount code: " + code);
+            }
+
+            return found;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    public double CalculateBestDiscount(Cart cart, IEnumerable<string> codes)
+    {
+        double best = 0;
+        if (cart != null)
+        {
+            if (codes != null)
+            {
+                foreach (var code in codes)
+                {
+                    foreach (var discount in ActiveDiscounts)
+                    {
+                        if (discount.Code == code)
+                        {
+                            if (discount.ExpiresAt > DateTime.Now)
+                            {
+                                double tmp = 0;
+                                foreach (var item in cart.Items)
+                                {
+                                    tmp = tmp + (double)item.Product.UnitPrice * item.Quantity;
+                                }
+
+                                if (tmp >= discount.MinimumTotal)
+                                {
+                                    double amount;
+                                    if (discount.Type == DiscountType.Percentage)
+                                    {
+                                        amount = tmp * discount.Value / 100;
+                                    }
+                                    else
+                                    {
+                                        amount = discount.Value;
+                                    }
+
+                                    if (amount > best)
+                                    {
+                                        best = amount;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return Math.Truncate(best * 100) / 100;
+    }
+}

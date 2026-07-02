@@ -85,3 +85,44 @@ public class InventoryServiceTests
         Assert.Equal(2, await inventory.GetStockAsync(1));
     }
 }
+
+public class DiscountEngineTests
+{
+    [Fact]
+    public void CalculateBestDiscount_PercentageCode_ReturnsDiscountAmount()
+    {
+        var engine = new DiscountEngine();
+        engine.RegisterDiscount(new Discount
+        {
+            Code = "SUMMER15",
+            Type = DiscountType.Percentage,
+            Value = 15,
+            ExpiresAt = DateTime.Now.AddDays(1)
+        });
+        var cart = new Cart(customerId: 1);
+        cart.AddItem(new Product(1, "Headset", 19.99m), 1);
+
+        var amount = engine.CalculateBestDiscount(cart, new[] { "SUMMER15" });
+
+        Assert.Equal(2.99, amount);
+    }
+
+    [Fact]
+    public void ValidateCode_KnownCode_ReturnsDiscount()
+    {
+        var engine = new DiscountEngine();
+        engine.RegisterDiscount(new Discount { Code = "WELCOME", ExpiresAt = DateTime.Now.AddDays(1) });
+
+        var discount = engine.ValidateCode("welcome");
+
+        Assert.NotNull(discount);
+    }
+
+    [Fact]
+    public void ValidateCode_UnknownCode_ReturnsNull()
+    {
+        var engine = new DiscountEngine();
+
+        Assert.Null(engine.ValidateCode("NOPE"));
+    }
+}
