@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Microsoft.EntityFrameworkCore;
 
 namespace Shop.Core;
 
@@ -374,5 +375,20 @@ public static class OrderHelper
         result = result + "Shipping: " + order.ShippingCost + "\n";
         result = result + "Total: " + order.Total;
         return result;
+    }
+}
+
+public class ShopDbContext : DbContext
+{
+    public ShopDbContext(DbContextOptions<ShopDbContext> options) : base(options)
+    {
+    }
+
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<Order> Orders => Set<Order>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Order>().Ignore(o => o.Lines);
     }
 }
