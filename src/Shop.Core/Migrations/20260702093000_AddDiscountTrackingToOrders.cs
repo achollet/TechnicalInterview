@@ -6,6 +6,8 @@ namespace Shop.Core.Migrations;
 // [REVIEW][S3 - #20] Cette migration peut verrouiller la table Orders (la plus grosse de la base) pendant
 // tout le déploiement. Détail des opérations ci-dessous. Relance globale : que se passe-t-il en prod pendant
 // que cette migration tourne sur une table de 50M de lignes ? Comment la découper/déployer sans downtime ?
+[DbContext(typeof(ShopDbContext))]
+[Migration("20260702093000_AddDiscountTrackingToOrders")]
 public partial class AddDiscountTrackingToOrders : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
