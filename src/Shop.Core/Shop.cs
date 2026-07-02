@@ -208,6 +208,10 @@ public class DiscountEngine
         ActiveDiscounts.Add(discount);
     }
 
+    // [REVIEW][S1 - #17] Nommage trompeur : "ValidateCode" ne valide pas, elle CHERCHE et RETOURNE une remise
+    // (ou null). Un nom doit décrire l'effet réel : FindActiveDiscount(code). Renommer, ou séparer en
+    // bool IsValidCode(code) + Discount GetDiscount(code). Relance : que devinez-vous du comportement
+    // de cette méthode en lisant seulement sa signature ?
     public Discount? ValidateCode(string code)
     {
         try
@@ -279,6 +283,11 @@ public class DiscountEngine
 
                                 if (tmp >= discount.MinimumTotal)
                                 {
+                                    // [REVIEW][S2 - #16] if/else sur DiscountType : chaque nouveau type de
+                                    // remise (dégressif, 2ème article offert...) modifiera cette méthode (violation
+                                    // ouvert/fermé). Suggestion : pattern STRATEGY — IDiscountStrategy.GetAmount(total)
+                                    // avec une implémentation par type ; a minima un switch expression exhaustif
+                                    // ou une méthode Discount.GetAmount(total) (le calcul appartient à la remise).
                                     double amount;
                                     if (discount.Type == DiscountType.Percentage)
                                     {
@@ -319,7 +328,8 @@ public class Order
     public double ShippingCost { get; set; }
     // [REVIEW][S3 - #14] Un booléen IsPaid mutable et public tient lieu de machine à états : rien n'empêche
     // de repayer une commande payée, ni d'annuler/expédier. Relance : quels états a une commande ?
-    // Comment empêcher les transitions invalides ? (enum + méthodes de transition, setters privés)
+    // Comment empêcher les transitions invalides ? (enum OrderStatus + méthodes de transition et setters
+    // privés — et pour aller plus loin, pattern STATE si les comportements divergent selon l'état)
     public bool IsPaid { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 
@@ -342,6 +352,11 @@ public class CheckoutService
         _discounts = discounts;
     }
 
+    // [REVIEW][S2 - #19] Méthode fourre-tout (~50 lignes) : normalisation de l'email, contrôle de stock,
+    // réservation, calcul du total, remise, frais de port, validation — tout est inline (violation SRP).
+    // Refacto attendue : extract method (ValidateCart, ReserveItems, ComputeTotal) et extraction d'une
+    // politique de livraison (ShippingPolicy.GetCost(total)) pour sortir la règle métier "gratuit au-dessus de X".
+    // Relance : comment tester la règle de frais de port isolément aujourd'hui ? (impossible sans tout le checkout)
     public Order Checkout(Cart cart, Customer customer, string? discountCode)
     {
         // [REVIEW][S1 - #1] NullReferenceException : Customer.Email est déclaré string? (nullable) —
@@ -424,10 +439,17 @@ public class CheckoutService
     }
 }
 
+// [REVIEW][S1 - #18] Nommage : "OrderHelper.Process" ne dit RIEN — ni la classe (Helper = fourre-tout),
+// ni la méthode (Process quoi ?). Elle formate un reçu : ReceiptFormatter.Format(order) / order.ToReceipt().
+// Relance : proposez un nom. Bonus : classe statique = non substituable/mockable si le format doit varier
+// (un pattern comme Strategy ou un simple IReceiptFormatter injecté règlent ça).
 public static class OrderHelper
 {
     public static string Process(Order order)
     {
+        // [REVIEW][S2 - #18bis] Concaténation de strings en boucle (allocations O(n²)) : StringBuilder ou
+        // string.Join. Et les montants sont formatés avec la culture du serveur ("49,9" en fr-FR, "49.9" en
+        // en-US) : CultureInfo.InvariantCulture ou culture du client, mais un choix EXPLICITE.
         var result = "";
         result = result + "Order " + order.Id + " for customer " + order.CustomerId + "\n";
         foreach (var line in order.Lines)
@@ -442,6 +464,9 @@ public static class OrderHelper
     }
 }
 
+// [REVIEW][S2 - #20f] Dérive modèle/migration : la migration ajoute une colonne DiscountCode et passe
+// CustomerId en bigint, mais Order n'a PAS de propriété DiscountCode et CustomerId est toujours un int.
+// La migration n'a visiblement pas été générée depuis le modèle — le snapshot EF est absent du diff.
 public class ShopDbContext : DbContext
 {
     public ShopDbContext(DbContextOptions<ShopDbContext> options) : base(options)
